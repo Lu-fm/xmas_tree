@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Particle Christmas Tree V14 - GitHub Ready</title>
+    
+    <!-- MediaPipe 脚本 -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <style>
+        :root {
+            --bg-color: #000000;
+            --text-color: #ffffff;
+            --accent-color: #FFD700; /* 纯金色 */
+            --error-color: #ff4444;
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: var(--bg-color);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+        }
+
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+            background: radial-gradient(circle at 50% 100%, #1a1505 0%, #000000 80%);
+        }
+
+        .input_video { display: none; }
+
+        /* UI 层 */
+        #ui-layer {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 20;
+            color: var(--text-color);
+            pointer-events: none;
+            transition: opacity 0.5s;
+        }
+
+        h1 {
+            font-weight: 300;
+            font-size: 1.5rem;
+            margin: 0 0 10px 0;
+            letter-spacing: 2px;
+            color: var(--accent-color);
+            text-shadow: 0 0 15px rgba(255, 215, 0, 0.6);
+        }
+
+        #status {
+            font-size: 0.9rem;
+            color: rgba(255, 255, 255, 0.9);
+            background: rgba(0, 0, 0, 0.6);
+            padding: 6px 16px;
+            border-radius: 20px;
+            display: inline-block;
+            backdrop-filter: blur(4px);
+            border: 1px solid rgba(255, 215, 0, 0.3);
+        }
+
+        .instruction {
+            margin-top: 15px;
+            font-size: 0.8rem;
+            line-height: 1.6;
+            color: rgba(255, 255, 255, 0.7);
+            background: rgba(0,0,0,0.5);
+            padding: 12px;
+            border-radius: 8px;
+            max-width: 260px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .gesture-icon {
+            display: inline-block;
+            width: 20px;
+            text-align: center;
+            margin-right: 5px;
+            color: var(--accent-color);
+            font-size: 1rem;
+        }
+
+        /* 上传按钮样式 */
+        .upload-container {
+            margin-top: 15px;
+            pointer-events: auto;
+        }
+        
+        .upload-btn {
+            background: rgba(255, 215, 0, 0.15);
+            border: 1px solid rgba(255, 215, 0, 0.4);
+            color: var(--accent-color);
+            padding: 10px 20px;
+            border-radius: 30px;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 500;
+        }
+
+        .upload-btn:hover {
+            background: rgba(255, 215, 0, 0.3);
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.2);
+        }
+
+        /* 启动遮罩层 */
+        #start-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+
+        #start-btn {
+            background: transparent;
+            color: var(--accent-color);
+            border: 2px solid var(--accent-color);
+            padding: 15px 50px;
+            font-size: 1.2rem;
+            letter-spacing: 3px;
+            cursor: pointer;
+            transition: all 0.4s ease;
+            text-transform: uppercase;
+            margin-top: 30px;
+            border-radius: 4px;
+            box-shadow: 0 0 15px rgba(255, 215, 0, 0.2);
+        }
+
+        #start-btn:hover {
+            background: var(--accent-color);
+            color: #000;
+            box-shadow: 0 0 40px var(--accent-color);
+        }
+
+        #error-msg {
+            color: var(--error-color);
+            margin-top: 20px;
+            max-width: 80%;
+            font-size: 0.9rem;
+            display: none;
+        }
+
+        /* 卡片弹窗 */
+        #card-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.8);
+            width: 340px;
+            height: 480px;
+            background: rgba(10, 10, 15, 0.95);
+            backdrop-filter: blur(15px);
+            border-radius: 12px;
+            border: 2px solid rgba(255, 215, 0, 0.3);
+            box-shadow: 0 0 50px rgba(0,0,0,0.9), 0 0 30px rgba(255, 215, 0, 0.15);
+            z-index: 30;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            opacity: 0;
+            transition: all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+            overflow: hidden;
+            pointer-events: none; 
+        }
+
+        #card-overlay.active {
+            transform: translate(-50%, -50%) scale(1);
+            opacity: 1;
+        }
+
+        #card-image-container {
+            width: 100%;
+            height: 70%;
+            overflow: hidden;
+            border-bottom: 2px solid rgba(255,215,0,0.2);
+            background: #000;
+        }
+
+        #card-image {
+            width: 100%;
+            height: 100%;
+            object-fit: contain; 
+        }
+
+        .card-content {
+            padding: 20px;
+            text-align: center;
+            color: #ddd;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        
+        .card-title { 
+            font-size: 1.5rem; 
+            color: var(--accent-color); 
+            margin-bottom: 10px; 
+            font-family: 'Times New Roman', serif;
+            letter-spacing: 1px;
+            text-shadow: 0 0 5px rgba(255,215,0,0.3);
+        }
+        
+        .card-desc { font-size: 0.9rem; line-height: 1.5; font-weight: 300; }
+
+    </style>
+    
+    <!-- Three.js Import Map -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body>
+
+    <!-- 启动画面 -->
+    <div id="start-screen">
+        <h1 style="font-size: 2.5rem; margin-bottom: 15px; color: var(--accent-color);">Merry Christmas</h1>
+        <p style="color: #888; font-size: 1rem; letter-spacing: 1px;">made by tekcor</p>
+        
+        <button id="start-btn">Start</button>
+        
+        <div id="error-msg"></div>
+        
+        <div style="margin-top: 40px; font-size: 0.8rem; color: #555;">
+            Requires Camera Access for Gestures
+        </div>
+    </div>
+
+    <!-- UI Overlay -->
+    <div id="ui-layer" style="opacity: 0;">
+        <h1>Merry Christmas</h1>
+        <div id="status">Initializing...</div>
+        <div class="instruction">
+            <div><span class="gesture-icon">👌</span> <b>捏</b>: 选中图片.</div>
+            <div><span class="gesture-icon">✋</span> <b>张开手掌</b>: 散开.</div>
+            <div><span class="gesture-icon">✊</span> <b>握拳</b>: 复原.</div>
+        </div>
+        <div class="upload-container">
+            <input type="file" id="img-upload" accept="image/*" multiple style="display: none;">
+            <label for="img-upload" class="upload-btn">
+                <span>✨</span> 添加图片
+            </label>
+        </div>
+    </div>
+
+    <video class="input_video"></video>
+
+    <div id="card-overlay">
+        <div id="card-image-container">
+            <img id="card-image" src="" alt="Christmas Card">
+        </div>
+        <div class="card-content">
+            <div class="card-title">Merry Christmas</div>
+            <div class="card-desc">May your days be merry, bright, and filled with light.</div>
+        </div>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+        import TWEEN from 'three/addons/libs/tween.module.js';
+
+        // --- Configuration ---
+        const CONFIG = {
+            particleCount: 22000, 
+            treeHeight: 30,
+            treeRadius: 12,
+            colors: [0xFFD700, 0xFFC125, 0xFFE5B4, 0xFFB347, 0xFFFFFF],
+            ribbonItemsCount: 24,
+            // 修改点：暖金色 (Warm Gold)，比之前的橘色更金一点
+            ribbonColor: 0xFFC125 
+        };
+
+        // --- 托管到 GitHub Pages 时的图片配置 ---
+        // 1. 在你的项目文件夹中创建一个名为 'images' 的文件夹。
+        // 2. 把你的照片放入 'images' 文件夹，例如 photo1.jpg, photo2.jpg。
+        // 3. 修改下方的路径，注意路径是相对于 index.html 的。
+        // 4. 如果你想使用本地图片，取消注释下面的代码并修改文件名。
+
+        const CARD_CONTENT = [
+            //  { src: "https://694ca34b0fe1214ef2884a1f.imgix.net/tree.jpeg", text: "Enjoy everyday, Yi." },
+            //  { src: "https://694ca34b0fe1214ef2884a1f.imgix.net/tree_2.jpeg", text: "The world is warm." },
+            // {src:"https://694ca34b0fe1214ef2884a1f.imgix.net/Gemini_Generated_Image_pi0bpkpi0bpkpi0b.png", text:"Best wishes from F.R.I.E.N.D.S."},
+            // {src:"https://694ca34b0fe1214ef2884a1f.imgix.net/friends.png",text:"Merry Christmas Yitong!"},
+             { src: "./assets/tree.jpeg", text: "Enjoy everyday, Yi." },
+             { src: "./assets/tree_2.jpeg", text: "The world is warm." },
+            {src:"./assets/friends_2.png", text:"Best wishes from F.R.I.E.N.D.S."},
+            {src:"./assets/friends.png",text:"Merry Christmas Yitong!"},
+        ];
+        
+        
+        let userImages = []; 
+
+        // --- Globals ---
+        let scene, camera, renderer, composer, controls;
+        let particles, geometry, material;
+        let ribbonLightSystem; 
+        let ribbonItemsGroup; 
+        let topStarMesh, topStarMat, topStarLight; // 添加材质和灯光的全局引用
+        let bloomPass; 
+        let time = 0;
+        let glowSprite, starSprite, sharpSprite;
+
+        // 手势状态
+        const STATE = {
+            gesture: 'NONE',
+            handPosition: new THREE.Vector2(0.5, 0.5), 
+            cardActive: false,
+            selectedItem: null
+        };
+
+        let lastGesture = 'NONE';
+        let gestureStableFrames = 0;
+
+        let originalPositions = [];
+        let randomOffsets = [];
+
+        // --- UI Logic ---
+        const startBtn = document.getElementById('start-btn');
+        const startScreen = document.getElementById('start-screen');
+        const errorMsg = document.getElementById('error-msg');
+        const uiLayer = document.getElementById('ui-layer');
+
+        startBtn.addEventListener('click', async () => {
+            startBtn.innerText = "Loading...";
+            startBtn.disabled = true;
+            try {
+                glowSprite = generateGlowSprite(); 
+                starSprite = generateStarSprite();
+                sharpSprite = generateSharpSprite(); 
+                await initThreeJS();
+                await initMediaPipe();
+                startScreen.style.opacity = 0;
+                uiLayer.style.opacity = 1;
+                setTimeout(() => startScreen.remove(), 1500);
+            } catch (err) {
+                console.error(err);
+                startBtn.innerText = "Error";
+                startBtn.disabled = false;
+                errorMsg.innerHTML = `Error: ${err.message}<br>Try running on localhost or https.`;
+                errorMsg.style.display = 'block';
+            }
+        });
+
+        document.getElementById('img-upload').addEventListener('change', (e) => {
+            const files = e.target.files;
+            if (files && files.length > 0) {
+                Array.from(files).forEach(file => {
+                    const reader = new FileReader();
+                    reader.onload = (event) => {
+                        const img = new Image();
+                        img.src = event.target.result;
+                        img.onload = () => {
+                            const tex = new THREE.Texture(img);
+                            tex.needsUpdate = true;
+                            tex.colorSpace = THREE.SRGBColorSpace;
+                            userImages.push(tex);
+                            
+                            updateRibbonItemsWithPhotos();
+                        };
+                        
+                        CARD_CONTENT.push({src: event.target.result, text: "Your Memory"});
+                    };
+                    reader.readAsDataURL(file);
+                });
+                
+                const btn = document.querySelector('.upload-btn');
+                btn.style.borderColor = '#FFD700';
+                btn.innerHTML = `<span>✨</span> Added!`;
+                setTimeout(() => {
+                    btn.innerHTML = '<span>✨</span> Add Photos';
+                }, 2000);
+            }
+        });
+
+        // --- Three.js Setup ---
+        async function initThreeJS() {
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x000000, 0.015);
+
+            camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 2000);
+            camera.position.set(0, 12, 55); 
+            
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+            renderer.useLegacyLights = true; 
+            document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+            const renderScene = new RenderPass(scene, camera);
+            bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.5, 0.4, 0.85);
+            bloomPass.threshold = 0.25; 
+            bloomPass.strength = 0.7;   
+            bloomPass.radius = 0.3;     
+
+            composer = new EffectComposer(renderer);
+            composer.addPass(renderScene);
+            composer.addPass(bloomPass);
+
+            createMainTreeLights();
+            createRibbonSystem();
+            createTopStar();
+            
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.04;
+            controls.autoRotate = true;
+            controls.autoRotateSpeed = 0.2; 
+            controls.enableZoom = true;
+            controls.minDistance = 25;
+            controls.maxDistance = 120;
+            controls.maxPolarAngle = Math.PI / 2 + 0.1;
+            controls.target.set(0, 14, 0);
+
+            window.addEventListener('resize', onWindowResize);
+            animate();
+        }
+
+        function createMainTreeLights() {
+            geometry = new THREE.BufferGeometry();
+            const positions = [];
+            const colors = [];
+            const sizes = [];
+            const phases = []; 
+            const originalY = [];
+
+            const colorPalette = CONFIG.colors.map(c => new THREE.Color(c));
+
+            for (let i = 0; i < CONFIG.particleCount; i++) {
+                const level = Math.pow(Math.random(), 2.5); 
+                
+                const y = CONFIG.treeHeight * level;
+                const rBase = (1 - level) * CONFIG.treeRadius;
+                const r = rBase + (Math.random() - 0.5) * 1.5;
+                
+                const theta = Math.random() * Math.PI * 2;
+                const spiralTheta = theta + (y * 0.9); 
+
+                const x = r * Math.cos(spiralTheta);
+                const z = r * Math.sin(spiralTheta);
+
+                positions.push(x, y, z);
+                originalPositions.push(x, y, z);
+                originalY.push(y);
+                
+                randomOffsets.push(
+                    (Math.random() - 0.5) * 60,
+                    (Math.random() - 0.5) * 30,
+                    (Math.random() - 0.5) * 60
+                );
+
+                const color = colorPalette[Math.floor(Math.random() * colorPalette.length)].clone();
+                color.multiplyScalar(Math.random() * 0.8 + 0.2); 
+                colors.push(color.r, color.g, color.b);
+
+                const sizeBase = (Math.random() * 0.6 + 0.3) * (1.2 - level * 0.2);
+                sizes.push(sizeBase); 
+                
+                phases.push(Math.random() * Math.PI * 2);
+            }
+
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            geometry.setAttribute('size', new THREE.Float32BufferAttribute(sizes, 1));
+            geometry.setAttribute('phase', new THREE.Float32BufferAttribute(phases, 1));
+            geometry.setAttribute('origY', new THREE.Float32BufferAttribute(originalY, 1));
+
+            material = new THREE.PointsMaterial({
+                size: 1.0,
+                map: sharpSprite, 
+                vertexColors: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                transparent: true,
+                opacity: 0.8
+            });
+
+            particles = new THREE.Points(geometry, material);
+            scene.add(particles);
+        }
+
+        function createRibbonSystem() {
+            const ribbonGeo = new THREE.BufferGeometry();
+            const positions = [];
+            // 修改点：粒子数量翻倍到 12000
+            const ribbonCount = 12000; 
+            const ribbonPos = [];
+            const ribbonRandoms = [];
+            const ribbonWidth = 0.8;
+            
+            const maxRibbonHeight = CONFIG.treeHeight * 0.95;
+            const loops = 3.5; 
+
+            const getRibbonPos = (progress) => {
+                const centerY = progress * maxRibbonHeight;
+                const treeRadiusAtHeight = (1 - centerY / CONFIG.treeHeight) * CONFIG.treeRadius;
+                const extraDistance = 0.5 + (1 - progress) * 1.5; 
+                const r = treeRadiusAtHeight + extraDistance; 
+                const theta = progress * Math.PI * 2 * loops;
+                return { x: r * Math.cos(theta), y: centerY, z: r * Math.sin(theta) };
+            };
+
+            for(let i=0; i<ribbonCount; i++) {
+                const progress = i / ribbonCount;
+                const basePos = getRibbonPos(progress);
+                const widthOffset = (Math.random() - 0.5) * ribbonWidth;
+                basePos.y += widthOffset;
+
+                positions.push(basePos.x, basePos.y, basePos.z);
+                ribbonPos.push(basePos.x, basePos.y, basePos.z);
+                ribbonRandoms.push((Math.random()-0.5)*50, (Math.random()-0.5)*20, (Math.random()-0.5)*50);
+            }
+
+            ribbonGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            ribbonGeo.userData = { originalPositions: ribbonPos, randomOffsets: ribbonRandoms };
+
+            const ribbonMat = new THREE.PointsMaterial({
+                size: 0.6, 
+                map: sharpSprite,
+                color: CONFIG.ribbonColor, 
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                transparent: true,
+                opacity: 0.9 
+            });
+
+            ribbonLightSystem = new THREE.Points(ribbonGeo, ribbonMat);
+            scene.add(ribbonLightSystem);
+
+            ribbonItemsGroup = new THREE.Group();
+            scene.add(ribbonItemsGroup);
+            updateRibbonItemsWithPhotos();
+        }
+
+        function updateRibbonItemsWithPhotos() {
+            while(ribbonItemsGroup.children.length > 0){ 
+                ribbonItemsGroup.remove(ribbonItemsGroup.children[0]); 
+            }
+
+            const maxRibbonHeight = CONFIG.treeHeight * 0.95;
+            const loops = 3.5;
+            const starGeo = createStarGeometry(1.0, 0.4); 
+            const starMat = new THREE.MeshBasicMaterial({ color: 0xFFFFE0 }); 
+            const photoGeo = new THREE.PlaneGeometry(2.5, 2.5); 
+
+            for(let i=0; i<CONFIG.ribbonItemsCount; i++) {
+                const progress = (i + 0.5) / CONFIG.ribbonItemsCount;
+                const centerY = progress * maxRibbonHeight;
+                const treeRadiusAtHeight = (1 - centerY / CONFIG.treeHeight) * CONFIG.treeRadius;
+                const extraDistance = 0.5 + (1 - progress) * 1.5;
+                const r = treeRadiusAtHeight + extraDistance;
+                const theta = progress * Math.PI * 2 * loops;
+
+                const x = r * Math.cos(theta);
+                const y = centerY;
+                const z = r * Math.sin(theta);
+
+                let mesh;
+                if (userImages.length > 0 && i % 2 === 0) {
+                    const imgIndex = Math.floor(i / 2) % userImages.length;
+                    const tex = userImages[imgIndex];
+                    const photoMat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
+                    mesh = new THREE.Mesh(photoGeo, photoMat);
+                    mesh.userData.isPhoto = true;
+                    mesh.userData.texture = tex; 
+                } else {
+                    mesh = new THREE.Mesh(starGeo, starMat);
+                    mesh.rotation.set(Math.random()*Math.PI, Math.random()*Math.PI, Math.random()*Math.PI);
+                    mesh.userData.isPhoto = false;
+                }
+
+                mesh.position.set(x, y, z);
+                mesh.lookAt(x * 2, y, z * 2); 
+                
+                mesh.userData.originalPos = new THREE.Vector3(x, y, z);
+                mesh.userData.randomOffset = new THREE.Vector3((Math.random()-0.5)*50, (Math.random()-0.5)*20, (Math.random()-0.5)*50);
+
+                ribbonItemsGroup.add(mesh);
+            }
+        }
+
+        // --- 顶部大星星 ---
+        function createTopStar() {
+            const starGeo = createStarGeometry(2.8, 1.4); 
+            
+            topStarMat = new THREE.MeshStandardMaterial({ 
+                color: 0xFFF5E1, // 白金色
+                emissive: 0xFFF5E1, // 自发光颜色
+                emissiveIntensity: 2.0, 
+                metalness: 0.9,
+                roughness: 0.1,
+                side: THREE.DoubleSide
+            });
+
+            topStarMesh = new THREE.Mesh(starGeo, topStarMat);
+            topStarMesh.position.set(0, CONFIG.treeHeight + 2, 0);
+            scene.add(topStarMesh);
+            
+            topStarLight = new THREE.PointLight(0xFFF5E1, 3.5, 60); 
+            topStarLight.position.set(0, CONFIG.treeHeight + 2, 0);
+            scene.add(topStarLight);
+
+            const spriteMat = new THREE.SpriteMaterial({ 
+                map: glowSprite, 
+                color: 0xFFF5E1, 
+                transparent: true, 
+                opacity: 0.6,
+                blending: THREE.AdditiveBlending 
+            });
+            const glow = new THREE.Sprite(spriteMat);
+            glow.scale.set(12, 12, 1);
+            topStarMesh.add(glow); 
+        }
+
+        function createStarGeometry(outerRadius, innerRadius) {
+            const shape = new THREE.Shape();
+            const points = 5;
+            const startAngle = Math.PI / 2; 
+
+            for (let i = 0; i < points * 2; i++) {
+                const r = (i % 2 === 0) ? outerRadius : innerRadius;
+                const a = (i / (points * 2)) * Math.PI * 2 + startAngle;
+                const x = Math.cos(a) * r;
+                const y = Math.sin(a) * r;
+                if (i === 0) shape.moveTo(x, y);
+                else shape.lineTo(x, y);
+            }
+            shape.closePath();
+            const extrudeSettings = { steps: 1, depth: innerRadius * 0.4, bevelEnabled: true, bevelThickness: 0.2, bevelSize: 0.1 };
+            return new THREE.ExtrudeGeometry(shape, extrudeSettings);
+        }
+
+        function generateSharpSprite() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 64; canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            
+            const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+            grad.addColorStop(0, 'rgba(255,255,255,1)');
+            grad.addColorStop(0.1, 'rgba(255,255,255,0.8)');
+            grad.addColorStop(0.2, 'rgba(255,255,255,0.0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 64, 64);
+            
+            const grad2 = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+            grad2.addColorStop(0.1, 'rgba(255,255,255,0)');
+            grad2.addColorStop(0.5, 'rgba(255,255,255,0.1)');
+            grad2.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = grad2;
+            ctx.fillRect(0, 0, 64, 64);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            return tex;
+        }
+
+        function generateGlowSprite() { return generateSharpSprite(); } 
+        function generateStarSprite() { return generateSharpSprite(); }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            time += 0.01;
+            
+            // 动态调节 Bloom 强度 和 星星亮度
+            // 修改点：OPEN 时增加全局辉光，但降低星星自发光，防止糊成一团
+            if (bloomPass) {
+                if (STATE.gesture === 'OPEN') {
+                    bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, 3.0, 0.05);
+                    bloomPass.radius = THREE.MathUtils.lerp(bloomPass.radius, 1.0, 0.05);
+                    
+                    if(topStarMat) topStarMat.emissiveIntensity = THREE.MathUtils.lerp(topStarMat.emissiveIntensity, 0.5, 0.1);
+                    if(topStarLight) topStarLight.intensity = THREE.MathUtils.lerp(topStarLight.intensity, 1.0, 0.1);
+                    
+                } else {
+                    bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, 0.7, 0.05);
+                    bloomPass.radius = THREE.MathUtils.lerp(bloomPass.radius, 0.3, 0.05);
+                    
+                    if(topStarMat) topStarMat.emissiveIntensity = THREE.MathUtils.lerp(topStarMat.emissiveIntensity, 2.0, 0.1);
+                    if(topStarLight) topStarLight.intensity = THREE.MathUtils.lerp(topStarLight.intensity, 3.5, 0.1);
+                }
+            }
+
+            updateTreeLights();
+            updateRibbon();
+            updateInteraction(); 
+            
+            TWEEN.update();
+
+            if (topStarMesh) {
+                topStarMesh.rotation.y = time * 0.5;
+                topStarMesh.position.y = CONFIG.treeHeight + 2 + Math.sin(time * 1.5) * 0.2;
+            }
+            
+            if (STATE.gesture === 'OPEN') {
+                const handX = STATE.handPosition.x;
+                const rotationSpeed = (handX - 0.5) * 0.05; 
+                scene.rotation.y += rotationSpeed;
+                controls.autoRotate = false; 
+            } else if (STATE.gesture === 'FIST') {
+                controls.autoRotateSpeed = 0.1;
+                controls.autoRotate = true;
+            } else if (STATE.gesture === 'PINCH') {
+                controls.autoRotate = false;
+            } else {
+                controls.autoRotate = true;
+                controls.autoRotateSpeed = 0.25;
+            }
+
+            controls.update();
+            composer.render();
+        }
+
+        function updateTreeLights() {
+            if (!particles) return;
+            const positions = geometry.attributes.position.array;
+            const sizes = geometry.attributes.size.array;
+            const phases = geometry.attributes.phase.array;
+            const origYs = geometry.attributes.origY.array;
+            const lerpFactor = 0.04;
+
+            for (let i = 0; i < CONFIG.particleCount; i++) {
+                const i3 = i * 3;
+                const phase = phases[i];
+                const origY = origYs[i];
+
+                let breathe = Math.sin(time * 1.5 + phase) * 0.15;
+                const flowWave = Math.sin(origY * 0.3 - time * 2.5); 
+                const flowEffect = (flowWave > 0.5) ? (flowWave - 0.5) * 0.5 : 0;
+
+                let tx, ty, tz; 
+                let targetSize = sizes[i] * (1 + breathe) + flowEffect;
+
+                if (STATE.gesture === 'FIST') {
+                    const compactFactor = 0.92;
+                    tx = originalPositions[i3] * compactFactor;
+                    ty = originalPositions[i3 + 1];
+                    tz = originalPositions[i3 + 2] * compactFactor;
+                    targetSize *= 1.2;
+                } else if (STATE.gesture === 'OPEN') {
+                    const spreadMult = 1.8;
+                    tx = originalPositions[i3] + randomOffsets[i3] * Math.sin(time * 0.3 + phase) * spreadMult;
+                    ty = originalPositions[i3 + 1] + randomOffsets[i3+1] * Math.cos(time * 0.2) * 0.6;
+                    tz = originalPositions[i3 + 2] + randomOffsets[i3+2] * spreadMult;
+                    
+                    targetSize *= 2.5; 
+                } else {
+                    tx = originalPositions[i3];
+                    ty = originalPositions[i3 + 1];
+                    tz = originalPositions[i3 + 2];
+                }
+
+                positions[i3] += (tx - positions[i3]) * lerpFactor;
+                positions[i3 + 1] += (ty - positions[i3 + 1]) * lerpFactor;
+                positions[i3 + 2] += (tz - positions[i3 + 2]) * lerpFactor;
+                geometry.attributes.size.array[i] = targetSize > 0.1 ? targetSize : 0.1;
+            }
+            geometry.attributes.position.needsUpdate = true;
+            geometry.attributes.size.needsUpdate = true;
+        }
+
+        function updateRibbon() {
+            if(ribbonLightSystem) {
+                const positions = ribbonLightSystem.geometry.attributes.position.array;
+                const originals = ribbonLightSystem.geometry.userData.originalPositions;
+                const randoms = ribbonLightSystem.geometry.userData.randomOffsets;
+                const lerpFactor = 0.05;
+
+                for(let i=0; i<positions.length; i+=3) {
+                    let tx, ty, tz;
+                    if (STATE.gesture === 'OPEN') {
+                        const spreadMult = 2.5;
+                        tx = originals[i] * spreadMult + randoms[i];
+                        ty = originals[i+1] + randoms[i+1] * 0.2;
+                        tz = originals[i+2] * spreadMult + randoms[i+2];
+                    } else {
+                        const floatY = Math.sin(time * 1.2 + (originals[i+1]*0.2)) * 0.25;
+                        tx = originals[i];
+                        ty = originals[i+1] + floatY;
+                        tz = originals[i+2];
+                    }
+                    positions[i] += (tx - positions[i]) * lerpFactor;
+                    positions[i+1] += (ty - positions[i+1]) * lerpFactor;
+                    positions[i+2] += (tz - positions[i+2]) * lerpFactor;
+                }
+                ribbonLightSystem.geometry.attributes.position.needsUpdate = true;
+                ribbonLightSystem.material.opacity = 0.6 + Math.sin(time) * 0.15;
+            }
+
+            if (ribbonItemsGroup) {
+                ribbonItemsGroup.children.forEach(child => {
+                    if (child === STATE.selectedItem) return;
+
+                    const originalPos = child.userData.originalPos;
+                    const randomOffset = child.userData.randomOffset;
+                    let targetPos = originalPos.clone();
+
+                    if (STATE.gesture === 'OPEN') {
+                        targetPos.x = originalPos.x * 2.5 + randomOffset.x;
+                        targetPos.y = originalPos.y + randomOffset.y * 0.3;
+                        targetPos.z = originalPos.z * 2.5 + randomOffset.z;
+                    } else {
+                        targetPos.y += Math.sin(time * 1.2 + (originalPos.y * 0.2)) * 0.25;
+                    }
+
+                    child.position.lerp(targetPos, 0.05);
+                    if (child.geometry.type === 'ExtrudeGeometry') {
+                        child.rotation.y += 0.02;
+                    } else {
+                        child.lookAt(0, child.position.y, 0);
+                        child.rotation.y += Math.PI; 
+                    }
+                });
+            }
+        }
+
+        function findClosestRibbonItem() {
+            if (!ribbonItemsGroup) return null;
+            
+            const ndcX = (STATE.handPosition.x * 2) - 1; 
+            const ndcY = -(STATE.handPosition.y * 2) + 1;
+
+            let closestItem = null;
+            let minDistance = Infinity; 
+
+            ribbonItemsGroup.children.forEach(child => {
+                const pos = child.position.clone();
+                pos.project(camera); 
+                
+                const dist = Math.sqrt(Math.pow(pos.x - ndcX, 2) + Math.pow(pos.y - ndcY, 2));
+                
+                const weightedDist = (child.userData.isPhoto) ? dist * 0.8 : dist;
+
+                if (weightedDist < minDistance) {
+                    minDistance = weightedDist;
+                    closestItem = child;
+                }
+            });
+            
+            return closestItem;
+        }
+
+        function updateInteraction() {
+            const cardEl = document.getElementById('card-overlay');
+            const cardImg = document.getElementById('card-image');
+            const cardDesc = document.querySelector('.card-desc');
+            
+            if (STATE.gesture === 'PINCH') {
+                if (!STATE.cardActive) {
+                    const item = findClosestRibbonItem();
+                    
+                    if (item) {
+                        STATE.selectedItem = item;
+                        STATE.cardActive = true;
+                        
+                        const pool = userImages.length > 0 ? userImages : CARD_CONTENT;
+                        const raw = pool[Math.floor(Math.random() * pool.length)];
+                        
+                        if (raw instanceof THREE.Texture) {
+                             cardImg.src = raw.image.src;
+                             cardDesc.innerText = "Beautiful Memory";
+                        } else {
+                             cardImg.src = raw.src;
+                             cardDesc.innerText = raw.text || "Holiday Wish";
+                        }
+                        
+                        cardEl.classList.add('active');
+                        
+                         new TWEEN.Tween(item.scale)
+                            .to({x: 1.5, y: 1.5, z: 1.5}, 300)
+                            .easing(TWEEN.Easing.Back.Out)
+                            .start();
+                    }
+                } 
+
+            } else {
+                if (STATE.cardActive) {
+                    STATE.cardActive = false;
+                    cardEl.classList.remove('active');
+                    
+                    if (STATE.selectedItem) {
+                        new TWEEN.Tween(STATE.selectedItem.scale)
+                            .to({x: 1, y: 1, z: 1}, 300)
+                            .start();
+                        STATE.selectedItem = null;
+                    }
+                }
+            }
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            composer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        async function initMediaPipe() {
+            const videoElement = document.getElementsByClassName('input_video')[0];
+            const statusDiv = document.getElementById('status');
+
+            if (typeof window.Hands === 'undefined') {
+                throw new Error("MediaPipe Hands library not loaded.");
+            }
+
+            const hands = new window.Hands({locateFile: (file) => {
+                return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+            }});
+
+            hands.setOptions({
+                maxNumHands: 1,
+                modelComplexity: 1,
+                minDetectionConfidence: 0.6,
+                minTrackingConfidence: 0.5
+            });
+
+            hands.onResults(onHandsResults);
+
+            const cameraObj = new window.Camera(videoElement, {
+                onFrame: async () => {
+                    await hands.send({image: videoElement});
+                },
+                width: 640,
+                height: 480
+            });
+            
+            await cameraObj.start();
+        }
+
+        function onHandsResults(results) {
+            const statusDiv = document.getElementById('status');
+            
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const landmarks = results.multiHandLandmarks[0];
+                
+                const handX = 1.0 - landmarks[9].x; 
+                const handY = landmarks[9].y;
+                STATE.handPosition.set(handX, handY);
+
+                const wrist = landmarks[0];
+                const thumbTip = landmarks[4];
+                const indexTip = landmarks[8];
+                
+                const pinchDist = Math.hypot(thumbTip.x - indexTip.x, thumbTip.y - indexTip.y);
+
+                let otherFingersDist = 0;
+                [12, 16, 20].forEach(idx => {
+                    otherFingersDist += Math.hypot(landmarks[idx].x - wrist.x, landmarks[idx].y - wrist.y);
+                });
+                const avgOtherFingerDist = otherFingersDist / 3;
+
+                let allFingersDist = 0;
+                [8, 12, 16, 20].forEach(idx => {
+                    allFingersDist += Math.hypot(landmarks[idx].x - wrist.x, landmarks[idx].y - wrist.y);
+                });
+                const avgFingerDist = allFingersDist / 4;
+
+                let detectedGesture = 'NONE';
+                
+                if (avgOtherFingerDist < 0.28) { 
+                     detectedGesture = 'FIST';
+                } 
+                else if (pinchDist < 0.08) {
+                    detectedGesture = 'PINCH';
+                } 
+                else if (avgFingerDist > 0.35) {
+                    detectedGesture = 'OPEN';
+                }
+
+                if (detectedGesture === lastGesture) {
+                    gestureStableFrames++;
+                } else {
+                    gestureStableFrames = 0;
+                    lastGesture = detectedGesture;
+                }
+
+                if (gestureStableFrames > 3) { 
+                    STATE.gesture = detectedGesture;
+                    
+                    if (STATE.gesture === 'PINCH') {
+                        statusDiv.innerHTML = "State: <b style='color:#FFD700'>Pinch (Selecting)</b>";
+                    } else if (STATE.gesture === 'FIST') {
+                        statusDiv.innerHTML = "State: <b style='color:#FF4500'>Fist (Compact)</b>";
+                    } else if (STATE.gesture === 'OPEN') {
+                        statusDiv.innerHTML = "State: <b style='color:#00FFFF'>Open (Expand)</b>";
+                    } else {
+                        statusDiv.innerHTML = "State: Neutral";
+                    }
+                }
+
+            } else {
+                STATE.gesture = 'NONE';
+                statusDiv.innerText = "等待手势...";
+                STATE.cardActive = false;
+                gestureStableFrames = 0;
+            }
+        }
+        
+    </script>
+</body>
+</html>
